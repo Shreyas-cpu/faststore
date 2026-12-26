@@ -225,7 +225,7 @@ def collect_system_info(workdir: Path) -> Dict[str, str]:
         "kernel": f"{platform.release()} ({platform.machine()})",
         "power_profile": power_profile,
         "network": "localhost (127.0.0.1 loopback; throughput is higher than a real network)",
-        "page_cache": "files are read once before the timed runs; the share really in the cache before each run is listed with the raw results",
+        "page_cache": "1 GB file: loaded into memory before every run. 5 GB file: removed from memory before every run, so it is read from disk. The measured share is listed with the raw results",
     }
 
 
@@ -417,6 +417,17 @@ def cached_percent(path: Path) -> float:
     return 100.0 * int(out.split()[0]) / path.stat().st_size
 
 
+def set_cache_state(path: Path, in_memory: bool) -> None:
+    """Give every run of every server the same start: all of the file in memory, or none."""
+    with open(path, "rb") as f:
+        if not in_memory:
+            os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+    for _ in range(3 if in_memory else 0):
+        warm_file(path)
+        if cached_percent(path) > 99.9:
+            break
+
+
 def run_curl_download(
     curl_bin: str,
     url: str,
@@ -431,6 +442,7 @@ def run_curl_download(
     exact_cmd = [curl_bin, "-sS", "-o", "/dev/null", "-w", "%{speed_download}\\n", url]
 
     for _ in range(runs):
+        set_cache_state(path, in_memory=path.name == "cached.bin")
         cached.append(cached_percent(path))
         cpu_before = server_handle.cpu_seconds()
         res = subprocess.run(exact_cmd, capture_output=True, text=True, check=True)
@@ -624,7 +636,7 @@ def build_markdown(
         f"{dl_cell(results.get('nginx_dl_cached'))} |"
     )
     lines.append(
-        f"| {size_label} download (`curl`) | "
+        f"| {size_label} download, read from disk (`curl`) | "
         f"{dl_cell(results.get('fs_sendfile_dl'))} | "
         f"{dl_cell(results.get('fs_nosendfile_dl'))} | "
         f"{dl_cell(results.get('nginx_dl'))} |"
@@ -764,7 +776,6 @@ def main() -> int:
                 active_proc = srv
                 try:
                     for name, key in (("cached.bin", "fs_sendfile_dl_cached"), ("big.bin", "fs_sendfile_dl")):
-                        warm_file(root_dir / name)
                         url = f"http://{srv.host}:{srv.port}/files/{name}"
                         res = run_curl_download(curl_bin, url, ns.runs, srv, root_dir / name)
                         res["server_command"] = " ".join(srv.cmd)
@@ -777,7 +788,6 @@ def main() -> int:
                 active_proc = srv
                 try:
                     for name, key in (("cached.bin", "fs_nosendfile_dl_cached"), ("big.bin", "fs_nosendfile_dl")):
-                        warm_file(root_dir / name)
                         url = f"http://{srv.host}:{srv.port}/files/{name}"
                         res = run_curl_download(curl_bin, url, ns.runs, srv, root_dir / name)
                         res["server_command"] = " ".join(srv.cmd)
@@ -821,7 +831,6 @@ def main() -> int:
                 active_proc = ngx
                 try:
                     for name, key in (("cached.bin", "nginx_dl_cached"), ("big.bin", "nginx_dl")):
-                        warm_file(root_dir / name)
                         url = f"http://{ngx.host}:{ngx.port}/files/{name}"
                         res = run_curl_download(curl_bin, url, ns.runs, ngx, root_dir / name)
                         res["server_command"] = " ".join(ngx.cmd)

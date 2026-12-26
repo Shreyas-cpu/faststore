@@ -14,6 +14,7 @@
 #include <array>
 #include <cerrno>
 #include <exception>
+#include <new>
 #include <string_view>
 #include <system_error>
 #include <thread>
@@ -120,7 +121,11 @@ void EventLoop::run() {
         for (int i = 0; i < count; ++i) {
             const std::uint64_t id = events[static_cast<std::size_t>(i)].data.u64;
             if (id == kListenerId) {
-                acceptClients();
+                try {
+                    acceptClients();
+                } catch (const std::bad_alloc&) {
+                    pauseAccepting(true);  // the next sweep tries again
+                }
             } else if (id == kWakeupId) {
                 collectClosed();
             } else if (id == kSignalId) {
@@ -214,12 +219,18 @@ void EventLoop::dispatch(std::uint64_t id) {
     }
     // The job shares ownership, so the sweep can drop the connection safely meanwhile.
     // submit() waits when the queue is full: that is the back-pressure.
-    pool_.submit([this, id, connection = found->second] {
-        std::lock_guard lock(connection->mutex());
-        if (!connection->closed()) {
-            serve(id, *connection);
-        }
-    });
+    try {
+        pool_.submit([this, id, connection = found->second] {
+            std::lock_guard lock(connection->mutex());
+            if (!connection->closed()) {
+                serve(id, *connection);
+            }
+        });
+    } catch (const std::bad_alloc&) {
+        // No job was queued and EPOLLONESHOT has disabled the socket, so nothing would
+        // ever wake this client again. Drop it and keep serving the others.
+        forget(id);
+    }
 }
 
 void EventLoop::serve(std::uint64_t id, Connection& connection) {

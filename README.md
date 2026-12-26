@@ -2,7 +2,11 @@
 
 FastStore is an HTTP/1.1 file storage server for Linux written from scratch in C++17 using POSIX and Linux system calls (`epoll`, `sendfile`, `openat`, `renameat`, `fsync`). It is designed to store, list, stream, resume, and delete files—including multi-gigabyte transfers across many concurrent clients—with bounded memory and no external HTTP or networking dependencies.
 
-> **Transparency note:** FastStore was built with AI assistance.
+> **Transparency note:** AI agents wrote this code, directed by Shreyas Mudholkar. [docs/INTERVIEW.md](docs/INTERVIEW.md) explains how it works.
+
+![Uploading two files in the web page](docs/images/demo.gif)
+
+The web page on a local server. The upload speed is limited to 14 MB/s so the progress is visible.
 
 ## Architecture
 
