@@ -162,7 +162,8 @@ def partial_put_is_refused():
 
 def listing_memory_is_bounded():
     with Server() as s:
-        for i in range(20_000):
+        # Sanitizer builds are many times slower and don't check the memory figure below.
+        for i in range(2_000 if SANITIZED else 20_000):
             open(os.path.join(s.root, "%05d-%s" % (i, "n" * 60)), "w").close()
         clients = [s.connect(4096) for _ in range(150)]
         for c in clients:

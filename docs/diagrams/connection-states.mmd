@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> ReadingHeaders
+    ReadingHeaders --> SendingResponse: GET, HEAD, DELETE or error
+    ReadingHeaders --> SendingContinue: PUT with Expect
+    ReadingHeaders --> ReadingBody: PUT
+    SendingContinue --> ReadingBody
+    ReadingBody --> SendingResponse: file is stored
+    SendingResponse --> ReadingHeaders: keep-alive
+    SendingResponse --> Lingering: answered before reading everything
+    SendingResponse --> [*]: close
+    Lingering --> [*]

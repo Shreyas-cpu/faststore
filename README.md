@@ -10,62 +10,19 @@ A file server for Linux, written from scratch in C++17 with POSIX system calls. 
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    C["<b>Clients</b><br/>browser, curl,<br/>NoteSphere backend"]
-    subgraph FS["FastStore"]
-        direction LR
-        L["<b>Event loop</b><br/>1 thread, epoll<br/>accept, wait, time out"]
-        Q["<b>Job queue</b><br/>bounded<br/>mutex + condvars"]
-        W["<b>Worker threads</b><br/>1 per CPU core<br/>parse HTTP, send, receive"]
-        L -->|"socket ready"| Q --> W
-        W -->|"done for now: re-arm socket"| L
-    end
-    S[("<b>Storage<br/>folder</b>")]
-    C <-->|"HTTP/1.1"| L
-    W -->|"upload: temp file, fsync, rename"| S
-    S -->|"download: sendfile, 1 MiB per turn"| W
-```
+![Architecture: clients talk to the event loop, which passes ready sockets through a bounded queue to the worker threads. Workers store uploads with a temp file, fsync and rename, and send downloads with sendfile.](docs/images/architecture.svg)
 
 **In short:** one thread watches all connections and never touches files. When a client sends something, that connection becomes a job for one of the workers. The worker does a limited amount of work, then hands the connection back.
 
 ### States of a connection
 
-```mermaid
-stateDiagram-v2
-    [*] --> ReadingHeaders
-    ReadingHeaders --> SendingResponse: GET, HEAD, DELETE or error
-    ReadingHeaders --> SendingContinue: PUT with Expect
-    ReadingHeaders --> ReadingBody: PUT
-    SendingContinue --> ReadingBody
-    ReadingBody --> SendingResponse: file is stored
-    SendingResponse --> ReadingHeaders: keep-alive
-    SendingResponse --> Lingering: answered before reading everything
-    SendingResponse --> [*]: close
-    Lingering --> [*]
-```
+<img src="docs/images/connection-states.png" alt="States of a connection, from reading headers to sending the response" width="560">
 
 A network read or write often handles only part of the data. Each connection remembers how far it got and continues at the next event, so a slow client never holds a thread.
 
 ### How an upload stays safe
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant W as Worker
-    participant D as Disk
-    C->>W: PUT /files/report.pdf + token
-    W->>W: check token, name, size and free space
-    W->>D: create hidden temp file
-    loop until the whole body has arrived
-        C->>W: next part
-        W->>D: write
-    end
-    W->>D: fsync the file
-    W->>D: rename to report.pdf
-    W->>D: fsync the folder
-    W->>C: 201 Created
-```
+<img src="docs/images/upload.png" alt="Steps of an upload: check, write to a temp file, fsync, rename, reply 201" width="560">
 
 Other clients see either the old file or the complete new one, never half a file. If the connection breaks, the temp file is deleted.
 

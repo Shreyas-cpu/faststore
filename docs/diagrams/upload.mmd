@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant C as Client
+    participant W as Worker
+    participant D as Disk
+    C->>W: PUT /files/report.pdf + token
+    W->>W: check token, name, size and free space
+    W->>D: create hidden temp file
+    loop until the whole body has arrived
+        C->>W: next part
+        W->>D: write
+    end
+    W->>D: fsync the file
+    W->>D: rename to report.pdf
+    W->>D: fsync the folder
+    W->>C: 201 Created
