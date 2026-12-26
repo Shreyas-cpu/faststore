@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Release (gcc)
+            cc: gcc
+            cxx: g++
+            build_type: Release
+            sanitize: ""
+          - name: Release (clang)
+            cc: clang
+            cxx: clang++
+            build_type: Release
+            sanitize: ""
+          - name: ASan + UBSan
+            cc: gcc
+            cxx: g++
+            build_type: Debug
+            sanitize: "address;undefined"
+          - name: TSan
+            cc: clang
+            cxx: clang++
+            build_type: Debug
+            sanitize: "thread"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ clang libgtest-dev python3
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_C_COMPILER="${{ matrix.cc }}" \
+            -DCMAKE_CXX_COMPILER="${{ matrix.cxx }}" \
+            -DCMAKE_BUILD_TYPE="${{ matrix.build_type }}" \
+            -DFASTSTORE_SANITIZE="${{ matrix.sanitize }}"
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure

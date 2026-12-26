@@ -1,0 +1,52 @@
+[Unit]
+Description=FastStore HTTP/1.1 file storage server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Load FASTSTORE_TOKEN from a root-owned 0600 file; never place secrets in this unit.
+EnvironmentFile=/etc/faststore/faststore.env
+ExecStart=/usr/local/bin/faststore --host 127.0.0.1 --port 8080 --root /var/lib/faststore --ui /usr/local/share/faststore/index.html
+Restart=on-failure
+RestartSec=5s
+
+# Match maxConnections (10000) plus open file descriptors and epoll/pipe overhead.
+LimitNOFILE=65536
+
+# Ephemeral service user with private, persistent storage under /var/lib/faststore.
+DynamicUser=yes
+StateDirectory=faststore
+StateDirectoryMode=0700
+UMask=0077
+
+# Filesystem and privilege isolation.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+
+# Execution, namespace, and syscall restrictions.
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @obsolete @debug @mount @module @raw-io @reboot @swap @cpu-emulation
+
+[Install]
+WantedBy=multi-user.target

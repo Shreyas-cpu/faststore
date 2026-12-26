@@ -1,0 +1,7 @@
+build*/
+data/
+.env
+*.bin
+__pycache__/
+.cache/
+compile_commands.json
