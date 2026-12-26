@@ -1,60 +1,114 @@
 # FastStore
 
-FastStore is an HTTP/1.1 file storage server for Linux written from scratch in C++17 using POSIX and Linux system calls (`epoll`, `sendfile`, `openat`, `renameat`, `fsync`). It is designed to store, list, stream, resume, and delete files—including multi-gigabyte transfers across many concurrent clients—with bounded memory and no external HTTP or networking dependencies.
-
-> **Transparency note:** AI agents wrote this code, directed by Shreyas Mudholkar. [docs/INTERVIEW.md](docs/INTERVIEW.md) explains how it works.
+A file server for Linux, written from scratch in C++17 with POSIX system calls. It stores, sends and deletes files over HTTP/1.1, handles many clients at once, and needs about 6 MB of memory even for a 5 GB transfer. The server uses no HTTP library and no framework.
 
 ![Uploading two files in the web page](docs/images/demo.gif)
 
-The web page on a local server. The upload speed is limited to 14 MB/s so the progress is visible.
+*The included web page on a local server. The upload speed is limited to 14 MB/s so the progress is visible.*
+
+> **How it was made:** AI agents wrote this code, directed by Shreyas Mudholkar. [docs/INTERVIEW.md](docs/INTERVIEW.md) explains how it works.
 
 ## Architecture
 
 ```mermaid
-flowchart TD
-    Clients["Clients (curl / browser / reverse proxy)"] --> Listen["Non-blocking listening socket"]
-    Listen --> Epoll["Single-threaded epoll event loop"]
-    Epoll -- "EPOLLONESHOT hand-off" --> Queue["Bounded job queue (mutex + condvar)"]
-    Queue --> Workers["Fixed worker thread pool"]
-    Workers -- "Parse HTTP/1.1 & state machine" --> Conn["Connection handler"]
-    Conn -- "GET / HEAD (up to 1 MiB/turn)" --> Sendfile["sendfile() zero-copy path"]
-    Conn -- "PUT (fixed buffer)" --> Temp["openat() hidden temp file -> fsync() -> renameat()"]
-    Sendfile --> Disk["Storage directory (--root)"]
-    Temp --> Disk
-    Workers -- "Re-arm fd" --> Epoll
+flowchart LR
+    C["<b>Clients</b><br/>browser, curl,<br/>NoteSphere backend"]
+    subgraph FS["FastStore"]
+        direction LR
+        L["<b>Event loop</b><br/>1 thread, epoll<br/>accept, wait, time out"]
+        Q["<b>Job queue</b><br/>bounded<br/>mutex + condvars"]
+        W["<b>Worker threads</b><br/>1 per CPU core<br/>parse HTTP, send, receive"]
+        L -->|"socket ready"| Q --> W
+        W -->|"done for now: re-arm socket"| L
+    end
+    S[("<b>Storage<br/>folder</b>")]
+    C <-->|"HTTP/1.1"| L
+    W -->|"upload: temp file, fsync, rename"| S
+    S -->|"download: sendfile, 1 MiB per turn"| W
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for a detailed walkthrough of the event loop, `EPOLLONESHOT` hand-off, bounded queue back-pressure, `sendfile` chunking fairness, upload durability, timeouts, shutdown, and design trade-offs.
+**In short:** one thread watches all connections and never touches files. When a client sends something, that connection becomes a job for one of the workers. The worker does a limited amount of work, then hands the connection back.
+
+### States of a connection
+
+```mermaid
+stateDiagram-v2
+    [*] --> ReadingHeaders
+    ReadingHeaders --> SendingResponse: GET, HEAD, DELETE or error
+    ReadingHeaders --> SendingContinue: PUT with Expect
+    ReadingHeaders --> ReadingBody: PUT
+    SendingContinue --> ReadingBody
+    ReadingBody --> SendingResponse: file is stored
+    SendingResponse --> ReadingHeaders: keep-alive
+    SendingResponse --> Lingering: answered before reading everything
+    SendingResponse --> [*]: close
+    Lingering --> [*]
+```
+
+A network read or write often handles only part of the data. Each connection remembers how far it got and continues at the next event, so a slow client never holds a thread.
+
+### How an upload stays safe
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant W as Worker
+    participant D as Disk
+    C->>W: PUT /files/report.pdf + token
+    W->>W: check token, name, size and free space
+    W->>D: create hidden temp file
+    loop until the whole body has arrived
+        C->>W: next part
+        W->>D: write
+    end
+    W->>D: fsync the file
+    W->>D: rename to report.pdf
+    W->>D: fsync the folder
+    W->>C: 201 Created
+```
+
+Other clients see either the old file or the complete new one, never half a file. If the connection breaks, the temp file is deleted.
+
+### Design decisions
+
+| Decision | Reason |
+|---|---|
+| `epoll` with a fixed thread pool | Thousands of idle connections cost almost nothing |
+| `EPOLLONESHOT` | Only one worker handles a connection at a time |
+| Bounded queue | Under heavy load the server slows down instead of filling the memory |
+| `sendfile()` | The kernel sends the file without copying it through the program |
+| At most 1 MiB per turn | A large download can't block small requests |
+| Temp file, `fsync()`, `rename()` | A crash never leaves a broken file under its final name |
+
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Exact behaviour: [docs/CONTRACT.md](docs/CONTRACT.md).
+
+## Benchmarks
+
+Median of 5 runs against Nginx on the same laptop (Core Ultra 7 155H, power-saver profile, client and server on localhost).
+
+| Test | FastStore | Nginx |
+|---|---|---|
+| 1 GB download from memory | 3,511 MB/s | 4,138 MB/s |
+| 1 GB download without `sendfile()` | 1,775 MB/s | not tested |
+| 5 GB download from disk | 1,918 MB/s | 2,534 MB/s |
+| 1 KB files, 100 connections | 357,027 req/s | 606,844 req/s |
+| 1 KB files, 1,000 connections | 432,628 req/s | 691,966 req/s |
+
+Nginx is faster in every test. [bench/RESULTS.md](bench/RESULTS.md) has the commands, all raw values and the likely reasons.
 
 ## Quick Start
 
-### Prerequisites
-
-- Linux kernel with `epoll` and `sendfile`
-- CMake 3.16+, a C++17 compiler (GCC or Clang)
-- GoogleTest and Python 3 (only required when building/running tests)
-
-### Build and Run
+You need Linux, CMake 3.16 or newer, and GCC or Clang. The tests also need GoogleTest and Python 3.
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
+cmake --build build -j
 
-export FASTSTORE_TOKEN="$(openssl rand -hex 32)"
+export FASTSTORE_TOKEN="$(openssl rand -hex 16)"
 ./build/faststore --port 8080 --root ./data --ui demo/index.html
 ```
 
-When ready, the server prints `faststore listening on 127.0.0.1:8080` to stdout and logs one access line per request to stderr.
-
-### CLI Options
-
-```text
-faststore [--host IPv4] [--port N] [--root DIR] [--threads N] [--max-connections N]
-          [--max-upload-bytes N] [--idle-timeout SEC] [--header-timeout SEC]
-          [--cors-origin ORIGIN] [--ui FILE] [--no-sendfile] [--no-access-log] [--help]
-```
-
-Both `--flag value` and `--flag=value` are accepted. `--port 0` lets the kernel pick an ephemeral port, and `--threads 0` (the default) creates one worker thread per CPU core.
+Open http://127.0.0.1:8080. Uploading and deleting need the token.
 
 ### Basic Usage
 
@@ -71,6 +125,16 @@ curl -C - -o report.tar.gz http://127.0.0.1:8080/files/report.tar.gz
 # Delete a file (requires FASTSTORE_TOKEN)
 curl -X DELETE -H "Authorization: Bearer $FASTSTORE_TOKEN" http://127.0.0.1:8080/files/report.tar.gz
 ```
+
+### CLI Options
+
+```text
+faststore [--host IPv4] [--port N] [--root DIR] [--threads N] [--max-connections N]
+          [--max-upload-bytes N] [--idle-timeout SEC] [--header-timeout SEC]
+          [--cors-origin ORIGIN] [--ui FILE] [--no-sendfile] [--no-access-log] [--help]
+```
+
+Both `--flag value` and `--flag=value` are accepted. `--port 0` lets the kernel pick an ephemeral port, and `--threads 0` (the default) creates one worker thread per CPU core.
 
 ## HTTP API
 
@@ -89,13 +153,6 @@ Every response includes `Content-Length` (except `204`), `Connection`, and `X-Co
 
 Supported status codes: `200`, `201`, `204`, `206`, `400`, `401`, `404`, `405`, `411`, `413`, `416`, `431`, `500`, `501`, `503`, `507`.
 
-## How It Works
-
-1. **Event loop**: One thread runs `epoll_wait` on non-blocking sockets, accepts connections up to `--max-connections`, and tracks header and idle timeouts.
-2. **Worker hand-off**: Client sockets use `EPOLLONESHOT` so at most one worker thread from the bounded `ThreadPool` processes a connection at a time.
-3. **Downloads**: Metadata is fetched from the opened file descriptor (`ETag` from inode, size, and nanosecond mtime). `sendfile()` transfers up to 1 MiB per turn before re-arming `EPOLLOUT`, preventing large downloads from starving other clients. (`--no-sendfile` switches to a user-space read/write loop for comparison.)
-4. **Uploads**: Request bodies stream through a fixed-size buffer into a hidden temporary file inside `--root`. On completion, `fsync()` + `renameat()` + directory `fsync()` make the file atomically visible; aborted uploads remove their temporary file.
-
 ## Security Notes
 
 - **Localhost by default**: Binds to `127.0.0.1` unless `--host` is overridden. Terminate TLS in a reverse proxy such as Nginx (see [deploy/README.md](deploy/README.md)).
@@ -106,24 +163,16 @@ Supported status codes: `200`, `201`, `204`, `206`, `400`, `401`, `404`, `405`, 
 
 ## Testing
 
-Run the GoogleTest unit suite and Python integration tests with CTest:
-
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure            # unit, integration and regression tests
+python3 tests/acceptance.py build/faststore .         # large files; needs about 13 GB of free disk space
 ```
 
-To run with sanitizers (AddressSanitizer + UndefinedBehaviorSanitizer, or ThreadSanitizer in a separate build directory):
+Every push is tested on GitHub with GCC, Clang, AddressSanitizer + UndefinedBehaviorSanitizer, and ThreadSanitizer. To use a sanitizer yourself:
 
 ```bash
-cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DFASTSTORE_SANITIZE="address;undefined"
-cmake --build build-asan --parallel
-ctest --test-dir build-asan --output-on-failure
-
 cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=Debug -DFASTSTORE_SANITIZE=thread
-cmake --build build-tsan --parallel
-ctest --test-dir build-tsan --output-on-failure
+cmake --build build-tsan -j && ctest --test-dir build-tsan --output-on-failure
 ```
 
 ## Limits and Scope
@@ -144,22 +193,23 @@ ctest --test-dir build-tsan --output-on-failure
 ## Project Layout
 
 ```text
-CMakeLists.txt          Build configuration and sanitizer/test targets
-LICENSE                 MIT License
-README.md               Project overview
-include/faststore/      Public C++17 headers (Config, FileStore, HttpParser, ThreadPool, UniqueFd)
-src/                    Core server implementation and main entry point
-tests/                  GoogleTest unit tests and Python integration tests
-bench/                  Benchmark scripts and recorded results
-demo/                   Optional browser UI (--ui)
-deploy/                 Dockerfile, hardened systemd unit, Nginx proxy config, deployment guide
-docs/                   Behavioral contract (CONTRACT.md) and architecture notes (ARCHITECTURE.md)
+include/faststore/   Headers, one per part
+src/
+  main.cpp           Start-up, signals, file limits
+  EventLoop.cpp      epoll, accepting clients, timeouts, shutdown
+  ThreadPool.cpp     Workers and the bounded queue
+  Connection.cpp     State machine, requests, downloads and uploads
+  HttpParser.cpp     Strict request and Range parsing
+  FileStore.cpp      Safe file access, temp files, listing
+  AccessLog.cpp      Logging that can't block the workers
+  Config.cpp         Command line
+tests/               Unit, integration, regression and large-file tests
+bench/               Benchmark script and results
+demo/                Web page
+deploy/              Docker, systemd and Nginx examples
+docs/                Architecture, exact behaviour, interview guide
 ```
-
-## Benchmarks
-
-Recorded benchmark runs and environment details live in [bench/RESULTS.md](bench/RESULTS.md).
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+[MIT](LICENSE)

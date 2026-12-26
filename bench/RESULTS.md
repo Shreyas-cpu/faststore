@@ -24,8 +24,10 @@
 
 ## Exact Commands & Raw Runs
 
+Folder paths are shortened.
+
 ### FastStore (`sendfile`) — 1 GB Cached Download
-- Server command: `/home/promethious/projects/faststore/build-main/faststore --host 127.0.0.1 --port 0 --root /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/root --threads 22 --no-access-log`
+- Server command: `build-main/faststore --host 127.0.0.1 --port 0 --root bench/faststore_bench_unqkmidw/root --threads 22 --no-access-log`
 - Client command: `/usr/bin/curl -sS -o /dev/null -w %{speed_download}\n http://127.0.0.1:46749/files/cached.bin`
 - File in page cache before each run (%): [100, 100, 100, 100, 100]
 - Throughput raw (MB/s, 10^6 B/s): [3471.69, 3510.50, 3898.69, 3630.58, 3442.40] -> median **3510.50 MB/s**
@@ -33,7 +35,7 @@
 - Server peak RSS (`VmHWM`): **4.80 MiB** (4912 KiB)
 
 ### FastStore (`sendfile`) — Large Download
-- Server command: `/home/promethious/projects/faststore/build-main/faststore --host 127.0.0.1 --port 0 --root /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/root --threads 22 --no-access-log`
+- Server command: `build-main/faststore --host 127.0.0.1 --port 0 --root bench/faststore_bench_unqkmidw/root --threads 22 --no-access-log`
 - Client command: `/usr/bin/curl -sS -o /dev/null -w %{speed_download}\n http://127.0.0.1:46749/files/big.bin`
 - File in page cache before each run (%): [0, 0, 0, 0, 0]
 - Throughput raw (MB/s, 10^6 B/s): [1918.47, 1893.01, 1929.71, 1913.85, 1920.75] -> median **1918.47 MB/s**
@@ -41,7 +43,7 @@
 - Server peak RSS (`VmHWM`): **4.88 MiB** (4992 KiB)
 
 ### FastStore (`--no-sendfile`) — 1 GB Cached Download
-- Server command: `/home/promethious/projects/faststore/build-main/faststore --host 127.0.0.1 --port 0 --root /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/root --threads 22 --no-access-log --no-sendfile`
+- Server command: `build-main/faststore --host 127.0.0.1 --port 0 --root bench/faststore_bench_unqkmidw/root --threads 22 --no-access-log --no-sendfile`
 - Client command: `/usr/bin/curl -sS -o /dev/null -w %{speed_download}\n http://127.0.0.1:41507/files/cached.bin`
 - File in page cache before each run (%): [100, 100, 100, 100, 100]
 - Throughput raw (MB/s, 10^6 B/s): [1718.63, 1774.55, 1745.03, 2024.44, 1925.01] -> median **1774.55 MB/s**
@@ -49,7 +51,7 @@
 - Server peak RSS (`VmHWM`): **6.11 MiB** (6260 KiB)
 
 ### FastStore (`--no-sendfile`) — Large Download
-- Server command: `/home/promethious/projects/faststore/build-main/faststore --host 127.0.0.1 --port 0 --root /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/root --threads 22 --no-access-log --no-sendfile`
+- Server command: `build-main/faststore --host 127.0.0.1 --port 0 --root bench/faststore_bench_unqkmidw/root --threads 22 --no-access-log --no-sendfile`
 - Client command: `/usr/bin/curl -sS -o /dev/null -w %{speed_download}\n http://127.0.0.1:41507/files/big.bin`
 - File in page cache before each run (%): [0, 0, 0, 0, 0]
 - Throughput raw (MB/s, 10^6 B/s): [1318.62, 1287.91, 1325.36, 1292.58, 1296.54] -> median **1296.54 MB/s**
@@ -57,23 +59,23 @@
 - Server peak RSS (`VmHWM`): **6.19 MiB** (6340 KiB)
 
 ### FastStore — 1 KB, 100 Connections (`wrk`)
-- Server command: `/home/promethious/projects/faststore/build-main/faststore --host 127.0.0.1 --port 0 --root /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/root --threads 22 --no-access-log`
-- Client command: `/home/promethious/.claude/jobs/6c7a4318/tmp/tools/wrk-src/wrk -t 22 -c 100 -d 5s --latency http://127.0.0.1:41227/files/small.bin`
+- Server command: `build-main/faststore --host 127.0.0.1 --port 0 --root bench/faststore_bench_unqkmidw/root --threads 22 --no-access-log`
+- Client command: `wrk -t 22 -c 100 -d 5s --latency http://127.0.0.1:41227/files/small.bin`
 - Requests/sec raw: [358591.49, 347350.32, 360498.44, 357026.64, 353674.83] -> median **357026.64 req/s**
 - p99 latency raw: [427.00us, 553.00us, 435.00us, 447.00us, 441.00us] -> median **0.441 ms**
 - Server CPU seconds raw: [46.050, 45.340, 45.930, 46.230, 46.680] -> median **46.050 s**
 - Server peak RSS (`VmHWM`): **5.02 MiB** (5136 KiB)
 
 ### FastStore — 1 KB, 1,000 Connections (`wrk`)
-- Server command: `/home/promethious/projects/faststore/build-main/faststore --host 127.0.0.1 --port 0 --root /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/root --threads 22 --no-access-log`
-- Client command: `/home/promethious/.claude/jobs/6c7a4318/tmp/tools/wrk-src/wrk -t 22 -c 1000 -d 5s --latency http://127.0.0.1:39823/files/small.bin`
+- Server command: `build-main/faststore --host 127.0.0.1 --port 0 --root bench/faststore_bench_unqkmidw/root --threads 22 --no-access-log`
+- Client command: `wrk -t 22 -c 1000 -d 5s --latency http://127.0.0.1:39823/files/small.bin`
 - Requests/sec raw: [435868.68, 436874.64, 431184.59, 426643.76, 432628.00] -> median **432628.00 req/s**
 - p99 latency raw: [3.78ms, 3.60ms, 3.72ms, 3.50ms, 3.58ms] -> median **3.600 ms**
 - Server CPU seconds raw: [52.500, 52.830, 52.290, 52.150, 52.930] -> median **52.500 s**
 - Server peak RSS (`VmHWM`): **6.65 MiB** (6808 KiB)
 
 ### Nginx — 1 GB Cached Download
-- Server command: `/home/promethious/.claude/jobs/6c7a4318/tmp/tools/root/usr/bin/nginx -p /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/ngx_dl -c /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/ngx_dl/nginx.conf`
+- Server command: `nginx -p bench/faststore_bench_unqkmidw/ngx_dl -c bench/faststore_bench_unqkmidw/ngx_dl/nginx.conf`
 - Client command: `/usr/bin/curl -sS -o /dev/null -w %{speed_download}\n http://127.0.0.1:34191/files/cached.bin`
 - File in page cache before each run (%): [100, 100, 100, 100, 100]
 - Throughput raw (MB/s, 10^6 B/s): [4317.83, 4138.04, 4312.11, 4107.93, 3985.25] -> median **4138.04 MB/s**
@@ -81,7 +83,7 @@
 - Server peak RSS (`VmHWM`): **99.51 MiB** (101896 KiB)
 
 ### Nginx (`sendfile on`, `access_log off`) — Large Download
-- Server command: `/home/promethious/.claude/jobs/6c7a4318/tmp/tools/root/usr/bin/nginx -p /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/ngx_dl -c /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/ngx_dl/nginx.conf`
+- Server command: `nginx -p bench/faststore_bench_unqkmidw/ngx_dl -c bench/faststore_bench_unqkmidw/ngx_dl/nginx.conf`
 - Client command: `/usr/bin/curl -sS -o /dev/null -w %{speed_download}\n http://127.0.0.1:34191/files/big.bin`
 - File in page cache before each run (%): [0, 0, 0, 0, 0]
 - Throughput raw (MB/s, 10^6 B/s): [2240.51, 2533.87, 2704.79, 2759.27, 2426.16] -> median **2533.87 MB/s**
@@ -89,16 +91,16 @@
 - Server peak RSS (`VmHWM`): **104.18 MiB** (106676 KiB)
 
 ### Nginx (`sendfile on`, `access_log off`) — 1 KB, 100 Connections (`wrk`)
-- Server command: `/home/promethious/.claude/jobs/6c7a4318/tmp/tools/root/usr/bin/nginx -p /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/ngx_100 -c /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/ngx_100/nginx.conf`
-- Client command: `/home/promethious/.claude/jobs/6c7a4318/tmp/tools/wrk-src/wrk -t 22 -c 100 -d 5s --latency http://127.0.0.1:53357/files/small.bin`
+- Server command: `nginx -p bench/faststore_bench_unqkmidw/ngx_100 -c bench/faststore_bench_unqkmidw/ngx_100/nginx.conf`
+- Client command: `wrk -t 22 -c 100 -d 5s --latency http://127.0.0.1:53357/files/small.bin`
 - Requests/sec raw: [607284.66, 568293.76, 606843.72, 589691.57, 616759.34] -> median **606843.72 req/s**
 - p99 latency raw: [2.25ms, 2.06ms, 2.28ms, 2.35ms, 2.34ms] -> median **2.280 ms**
 - Server CPU seconds raw: [55.650, 49.310, 52.930, 50.630, 53.260] -> median **52.930 s**
 - Server peak RSS (`VmHWM`): **114.38 MiB** (117120 KiB)
 
 ### Nginx (`sendfile on`, `access_log off`) — 1 KB, 1,000 Connections (`wrk`)
-- Server command: `/home/promethious/.claude/jobs/6c7a4318/tmp/tools/root/usr/bin/nginx -p /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/ngx_1000 -c /home/promethious/projects/faststore/bench/faststore_bench_unqkmidw/ngx_1000/nginx.conf`
-- Client command: `/home/promethious/.claude/jobs/6c7a4318/tmp/tools/wrk-src/wrk -t 22 -c 1000 -d 5s --latency http://127.0.0.1:33069/files/small.bin`
+- Server command: `nginx -p bench/faststore_bench_unqkmidw/ngx_1000 -c bench/faststore_bench_unqkmidw/ngx_1000/nginx.conf`
+- Client command: `wrk -t 22 -c 1000 -d 5s --latency http://127.0.0.1:33069/files/small.bin`
 - Requests/sec raw: [692143.31, 691205.73, 691966.15, 687403.18, 692495.31] -> median **691966.15 req/s**
 - p99 latency raw: [6.99ms, 6.24ms, 5.90ms, 5.74ms, 5.89ms] -> median **5.900 ms**
 - Server CPU seconds raw: [60.820, 61.280, 61.410, 61.160, 60.990] -> median **61.160 s**
