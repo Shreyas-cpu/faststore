@@ -8,6 +8,21 @@ A file server for Linux, written from scratch in C++17 with POSIX system calls. 
 
 > **How it was made:** AI agents wrote this code, directed by Shreyas Mudholkar. [docs/INTERVIEW.md](docs/INTERVIEW.md) explains how it works.
 
+## Project in Numbers
+
+| | Measured |
+|---|---|
+| Small files | **432,628 requests/s** with 1,000 connections, p99 latency 3.6 ms |
+| Large files | **3.5 GB/s** for a 1 GB file in memory |
+| Effect of `sendfile()` | **2.0x** the throughput with about a quarter of the CPU time |
+| Open connections | **10,000** at once, all answered, about **0.9 KB** of server memory each |
+| Memory | under **7 MiB** in every speed test, 5 GB downloads included |
+| Test coverage | **90.7%** of lines, **98.5%** of functions |
+| Tests | 37 unit tests, 12 regression checks and an integration suite, on 4 builds for every push |
+| Size | about 2,200 lines of C++, a 203 KB program that needs only the standard C and C++ libraries |
+
+The speeds are from one laptop in power-saver mode, with client and server on the same machine. A real network is slower. The memory per connection leaves out the kernel's own socket buffers.
+
 ## Architecture
 
 ![Architecture: clients talk to the event loop, which passes ready sockets through a bounded queue to the worker threads. Workers store uploads with a temp file, fsync and rename, and send downloads with sendfile.](docs/images/architecture.svg)
@@ -50,8 +65,10 @@ Median of 5 runs against Nginx on the same laptop (Core Ultra 7 155H, power-save
 | 5 GB download from disk | 1,918 MB/s | 2,534 MB/s |
 | 1 KB files, 100 connections | 357,027 req/s | 606,844 req/s |
 | 1 KB files, 1,000 connections | 432,628 req/s | 691,966 req/s |
+| p99 latency, 100 connections | 0.44 ms | 2.28 ms |
+| p99 latency, 1,000 connections | 3.60 ms | 5.90 ms |
 
-Nginx is faster in every test. [bench/RESULTS.md](bench/RESULTS.md) has the commands, all raw values and the likely reasons.
+Nginx has the higher throughput in every test; FastStore has the lower p99 latency, at a lower request rate. [bench/RESULTS.md](bench/RESULTS.md) has the commands, all raw values and the likely reasons.
 
 ## Quick Start
 

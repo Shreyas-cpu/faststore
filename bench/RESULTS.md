@@ -123,3 +123,30 @@ Folder paths are shortened.
 the `power-saver` profile with a desktop session open. Compare the numbers with each other, not with
 other machines. `wrk` ran for 5 seconds per run. Memory is the kernel's own peak value (`VmHWM`), used
 instead of `/usr/bin/time -v`, which reports the same kind of figure.
+
+**The disk result varies.** In a later session on battery, four rounds of the 5 GB test gave 1,012 to
+1,045 MB/s for FastStore and 1,209 to 1,550 MB/s for Nginx, well below the figures above. The other
+results of those rounds were close to the ones above.
+
+## Connections and coverage
+
+`python3 bench/connections.py build/faststore` opened 10,000 connections and sent a request on each one,
+twice. All 20,000 were answered. Server memory grew from 4,600 to 13,356 kB, or 897 bytes per connection
+(`VmRSS`, without the kernel's socket buffers).
+
+Coverage was measured with Clang on the unit, integration and regression tests together: 90.72% of
+lines, 98.53% of functions, 86.11% of branches.
+
+```bash
+cmake -S . -B build-cov -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ \
+      -DCMAKE_CXX_FLAGS="-fprofile-instr-generate -fcoverage-mapping"
+cmake --build build-cov -j
+export LLVM_PROFILE_FILE="$PWD/build-cov/%p.profraw"
+build-cov/unit_tests
+python3 tests/integration_test.py build-cov/faststore
+python3 tests/regression_test.py build-cov/faststore
+llvm-profdata merge -sparse build-cov/*.profraw -o build-cov/all.prof
+llvm-cov report build-cov/faststore -object build-cov/unit_tests -instr-profile=build-cov/all.prof src include
+```
+
+`bench/compare.py` runs FastStore and Nginx in alternating rounds and can require a power profile.
